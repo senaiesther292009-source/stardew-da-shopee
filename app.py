@@ -1,461 +1,412 @@
-import streamlit as st
 import random
-import json
-from dataclasses import dataclass, asdict
-from typing import Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Dict, Optional
+import streamlit as st
 
-# ==========================================
-# CONFIGURAÇÃO DA PÁGINA & ESTILO COZY
-# ==========================================
+# --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
-    page_title="PyDew Valley - Fazenda em Streamlit",
+    page_title="PyDew Valley",
     page_icon="🌾",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-CUSTOM_CSS = """
-<style>
-    /* Fundo e tipografia aconchegante */
+# --- ESTILO VISUAL (CSS) ---
+st.markdown(
+    """
+    <style>
     .stApp {
-        background-color: #f4efe6;
-        color: #3d2b1f;
+        background-color: #f4f1ea;
     }
-    h1, h2, h3 {
-        color: #4a3525 !important;
-        font-family: 'Trebuchet MS', sans-serif;
-    }
-    /* Cards de métricas */
-    div[data-testid="stMetric"] {
-        background-color: #fffaf0;
-        border: 2px solid #c9a66b;
-        border-radius: 12px;
-        padding: 10px 14px;
-        box-shadow: 2px 2px 0px #b08b4f;
-    }
-    /* Estilização dos botões do grid da fazenda */
-    div[data-testid="column"] button {
-        height: 86px !important;
-        font-size: 1.05rem !important;
-        border-radius: 10px !important;
-        border: 2px solid #8b6f47 !important;
-        background-color: #e6d5b8 !important;
-        color: #2f2014 !important;
-        font-weight: bold !important;
-        transition: transform 0.1s ease, background-color 0.2s ease;
-    }
-    div[data-testid="column"] button:hover {
-        transform: translateY(-2px);
-        background-color: #d9c39e !important;
-        border-color: #5c4033 !important;
-    }
-    /* Log de eventos */
-    .log-box {
-        background-color: #fffaf0;
-        border: 2px solid #c9a66b;
+    .hud-card {
+        background: #fffdf8;
+        border: 2px solid #8b6f47;
         border-radius: 10px;
-        padding: 12px;
-        max-height: 220px;
-        overflow-y: auto;
-        font-family: monospace;
-        font-size: 0.9rem;
+        padding: 12px 16px;
+        margin-bottom: 10px;
+        box-shadow: 2px 2px 0px #c9b79c;
+        text-align: center;
     }
-    .stSidebar {
-        background-color: #ebe2d3;
-        border-right: 2px solid #c9a66b;
+    .stButton > button {
+        width: 100%;
+        height: 82px;
+        font-size: 16px;
+        font-weight: 600;
+        border-radius: 10px;
+        border: 2px solid #8b6f47;
+        white-space: pre-wrap;
+        line-height: 1.25;
+        transition: transform 0.08s ease;
     }
-</style>
-"""
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+    .stButton > button:hover {
+        transform: scale(1.03);
+        border-color: #4f772d;
+    }
+    div[data-testid="stSidebar"] .stButton > button {
+        height: 44px;
+        font-size: 14px;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-# ==========================================
-# DADOS DO JOGO (Culturas, Estações, Config)
-# ==========================================
-GRID_SIZE = 5
+# --- DADOS DO JOGO ---
 SEASONS = ["Primavera", "Verão", "Outono", "Inverno"]
-
-SEASON_ICONS = {
-    "Primavera": "🌸",
-    "Verão": "☀️",
-    "Outono": "🍂",
-    "Inverno": "❄️"
-}
+DAYS_PER_SEASON = 14
+GRID_SIZE = 5
 
 CROPS = {
     "chirivia": {
         "name": "Chirívia",
-        "icon": "🥕",
+        "emoji": "🥕",
         "seed_cost": 20,
-        "sell_price": 45,
-        "growth_days": 3,
-        "seasons": ["Primavera"]
+        "sell_price": 40,
+        "days": 3,
+        "xp": 10,
+        "seasons": ["Primavera"],
     },
-    "morango": {
-        "name": "Morango",
-        "icon": "🍓",
-        "seed_cost": 60,
-        "sell_price": 135,
-        "growth_days": 5,
-        "seasons": ["Primavera"]
+    "batata": {
+        "name": "Batata",
+        "emoji": "🥔",
+        "seed_cost": 50,
+        "sell_price": 90,
+        "days": 4,
+        "xp": 18,
+        "seasons": ["Primavera"],
+    },
+    "mirtilo": {
+        "name": "Mirtilo",
+        "emoji": "🫐",
+        "seed_cost": 80,
+        "sell_price": 150,
+        "days": 5,
+        "xp": 25,
+        "seasons": ["Verão"],
     },
     "melao": {
         "name": "Melão",
-        "icon": "🍈",
-        "seed_cost": 80,
-        "sell_price": 210,
-        "growth_days": 6,
-        "seasons": ["Verão"]
-    },
-    "milho": {
-        "name": "Milho",
-        "icon": "🌽",
-        "seed_cost": 50,
-        "sell_price": 115,
-        "growth_days": 4,
-        "seasons": ["Verão", "Outono"]
+        "emoji": "🍈",
+        "seed_cost": 100,
+        "sell_price": 240,
+        "days": 6,
+        "xp": 35,
+        "seasons": ["Verão"],
     },
     "abobora": {
         "name": "Abóbora",
-        "icon": "🎃",
-        "seed_cost": 100,
-        "sell_price": 280,
-        "growth_days": 7,
-        "seasons": ["Outono"]
+        "emoji": "🎃",
+        "seed_cost": 120,
+        "sell_price": 300,
+        "days": 6,
+        "xp": 40,
+        "seasons": ["Outono"],
     },
-    "raiz_inverno": {
-        "name": "Cristal de Gelo",
-        "icon": "💎",
-        "seed_cost": 70,
-        "sell_price": 170,
-        "growth_days": 5,
-        "seasons": ["Inverno"]
-    }
 }
 
 TOOLS = {
-    "enxada": "⛏️ Enxada (Arar)",
-    "semente": "🌱 Plantar Semente",
-    "regador": "💧 Regador (Regar)",
-    "colher": "🧺 Colher"
+    "hoe": "🪓 Enxada (Arar) - 4 ⚡",
+    "water": "💧 Regador (Regar) - 3 ⚡",
+    "harvest": "🧺 Colher / Inspecionar - 0 ⚡",
+    "plant_chirivia": "🌱 Plantar Chirívia",
+    "plant_batata": "🌱 Plantar Batata",
+    "plant_mirtilo": "🌱 Plantar Mirtilo",
+    "plant_melao": "🌱 Plantar Melão",
+    "plant_abobora": "🌱 Plantar Abóbora",
 }
 
-# ==========================================
-# INICIALIZAÇÃO DO ESTADO
-# ==========================================
-def create_empty_plot():
-    return {
-        "tilled": False,
-        "watered": False,
-        "crop": None,       # chave em CROPS
-        "days_grown": 0
-    }
 
+@dataclass
+class Tile:
+    tilled: bool = False
+    watered: bool = False
+    crop: Optional[str] = None
+    growth_days: int = 0
+    is_gold: bool = False
+
+
+# --- INICIALIZAÇÃO DO ESTADO ---
 def init_game():
-    st.session_state.game = {
-        "day": 1,
-        "season_idx": 0,
-        "year": 1,
-        "gold": 120,
-        "energy": 100,
-        "max_energy": 100,
-        "weather": "Ensolarado",
-        "selected_tool": "enxada",
-        "selected_seed": "chirivia",
-        "seeds": {"chirivia": 3, "morango": 0, "melao": 0, "milho": 0, "abobora": 0, "raiz_inverno": 0},
-        "inventory": {},
-        "farm": [[create_empty_plot() for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)],
-        "logs": ["🌞 Bem-vindo à sua nova fazenda em PyDew Valley! Ara a terra, plante e prospere."]
+    st.session_state.day = 1
+    st.session_state.season_idx = 0
+    st.session_state.year = 1
+    st.session_state.weather = "Sol"
+    st.session_state.gold = 200
+    st.session_state.energy = 100
+    st.session_state.max_energy = 100
+    st.session_state.farming_xp = 0
+    st.session_state.farming_level = 1
+    st.session_state.selected_tool = "hoe"
+    st.session_state.seeds = {
+        "chirivia": 6,
+        "batata": 2,
+        "mirtilo": 0,
+        "melao": 0,
+        "abobora": 0,
     }
+    st.session_state.grid = [
+        [Tile() for _ in range(GRID_SIZE)] for _ in range(GRID_SIZE)
+    ]
+    st.session_state.logs = [
+        "Bem-vindo ao PyDew Valley! Use a Enxada, plante suas Chirívias e regue todo dia."
+    ]
 
-if "game" not in st.session_state:
+
+if "grid" not in st.session_state:
     init_game()
 
-g = st.session_state.game
 
-# ==========================================
-# FUNÇÕES AUXILIARES / REGRAS DE NEGÓCIO
-# ==========================================
+# --- FUNÇÕES AUXILIARES ---
+def current_season() -> str:
+    return SEASONS[st.session_state.season_idx]
+
+
 def add_log(msg: str):
-    season = SEASONS[g["season_idx"]]
-    g["logs"].insert(0, f"[Ano {g['year']} - {season}, Dia {g['day']}] {msg}")
-    g["logs"] = g["logs"][:30]
+    st.session_state.logs.insert(0, f"[Dia {st.session_state.day}] {msg}")
+    st.session_state.logs = st.session_state.logs[:15]
 
-def get_current_season() -> str:
-    return SEASONS[g["season_idx"]]
 
-def use_energy(amount: int) -> bool:
-    if g["energy"] < amount:
-        st.toast("⚠️ Você está sem energia! Vá dormir para recuperar.", icon="😴")
-        return False
-    g["energy"] -= amount
-    return True
+def add_xp(amount: int):
+    st.session_state.farming_xp += amount
+    xp_needed = st.session_state.farming_level * 60
+    if st.session_state.farming_xp >= xp_needed:
+        st.session_state.farming_xp -= xp_needed
+        st.session_state.farming_level += 1
+        st.session_state.max_energy += 10
+        add_log(
+            f"🎉 Subiu para Agricultura Nível {st.session_state.farming_level}! (+10 Energia Máxima)"
+        )
 
-def interact_with_plot(r: int, c: int):
-    plot = g["farm"][r][c]
-    tool = g["selected_tool"]
 
-    if tool == "enxada":
-        if plot["tilled"]:
-            st.toast("Este solo já está arado.", icon="ℹ️")
-        elif use_energy(4):
-            plot["tilled"] = True
+def interact_tile(r: int, c: int):
+    tile: Tile = st.session_state.grid[r][c]
+    tool = st.session_state.selected_tool
+
+    # Arar a terra
+    if tool == "hoe":
+        if tile.crop is not None:
+            add_log("Já existe uma planta aqui!")
+        elif tile.tilled:
+            add_log("Este espaço já está arado.")
+        elif st.session_state.energy < 4:
+            add_log("⚡ Energia insuficiente! Vá dormir para recuperar.")
+        else:
+            tile.tilled = True
+            st.session_state.energy -= 4
             add_log(f"Você arou o lote ({r+1}, {c+1}).")
 
-    elif tool == "semente":
-        seed = g["selected_seed"]
-        crop_data = CROPS[seed]
-        if not plot["tilled"]:
-            st.toast("Você precisa arar a terra primeiro com a Enxada!", icon="⛏️")
-        elif plot["crop"] is not None:
-            st.toast("Já existe uma planta aqui.", icon="🌿")
-        elif g["seeds"].get(seed, 0) <= 0:
-            st.toast(f"Você não tem sementes de {crop_data['name']}. Compre na loja!", icon="🛒")
-        elif get_current_season() not in crop_data["seasons"]:
-            st.toast(f"{crop_data['name']} não cresce na estação {get_current_season()}!", icon="🍂")
-        elif use_energy(3):
-            g["seeds"][seed] -= 1
-            plot["crop"] = seed
-            plot["days_grown"] = 0
-            add_log(f"Plantou {crop_data['icon']} {crop_data['name']} em ({r+1}, {c+1}).")
-
-    elif tool == "regador":
-        if not plot["tilled"]:
-            st.toast("Só é possível regar terra arada.", icon="ℹ️")
-        elif plot["watered"]:
-            st.toast("Este lote já está regado hoje.", icon="💧")
-        elif use_energy(3):
-            plot["watered"] = True
-            add_log(f"Regou o lote ({r+1}, {c+1}).")
-
-    elif tool == "colher":
-        if plot["crop"] is None:
-            st.toast("Não há nada para colher aqui.", icon="ℹ️")
-            return
-        crop_key = plot["crop"]
-        crop_data = CROPS[crop_key]
-        if plot["days_grown"] >= crop_data["growth_days"]:
-            g["inventory"][crop_key] = g["inventory"].get(crop_key, 0) + 1
-            plot["crop"] = None
-            plot["days_grown"] = 0
-            add_log(f"Colheu 1x {crop_data['icon']} {crop_data['name']}!")
-            st.toast(f"Colhido: {crop_data['icon']} {crop_data['name']}!", icon="🎉")
+    # Regar
+    elif tool == "water":
+        if not tile.tilled:
+            add_log("Você precisa arar o solo antes de regar.")
+        elif tile.watered:
+            add_log("Este lote já está regado hoje.")
+        elif st.session_state.energy < 3:
+            add_log("⚡ Energia insuficiente! Vá dormir para recuperar.")
         else:
-            faltam = crop_data["growth_days"] - plot["days_grown"]
-            st.toast(f"Ainda não está maduro. Faltam {faltam} dia(s) de crescimento.", icon="⏳")
+            tile.watered = True
+            st.session_state.energy -= 3
+            add_log(f"Você regou o lote ({r+1}, {c+1}).")
+
+    # Plantar
+    elif tool.startswith("plant_"):
+        crop_key = tool.replace("plant_", "")
+        crop_info = CROPS[crop_key]
+        if not tile.tilled:
+            add_log("Are o solo com a Enxada antes de plantar!")
+        elif tile.crop is not None:
+            add_log("Já existe uma planta neste lote.")
+        elif st.session_state.seeds[crop_key] <= 0:
+            add_log(f"Sem sementes de {crop_info['name']}! Compre na Loja.")
+        elif current_season() not in crop_info["seasons"]:
+            add_log(
+                f"{crop_info['name']} só cresce em: {', '.join(crop_info['seasons'])}."
+            )
+        else:
+            tile.crop = crop_key
+            tile.growth_days = 0
+            st.session_state.seeds[crop_key] -= 1
+            add_log(f"Plantou {crop_info['emoji']} {crop_info['name']} em ({r+1}, {c+1}).")
+
+    # Colher / Inspecionar
+    elif tool == "harvest":
+        if tile.crop is None:
+            add_log(f"Lote ({r+1}, {c+1}): {'Arado' if tile.tilled else 'Terra livre'}.")
+            return
+        crop_info = CROPS[tile.crop]
+        if tile.growth_days >= crop_info["days"]:
+            gold_chance = 0.05 + (st.session_state.farming_level * 0.06)
+            is_gold = random.random() < gold_chance
+            value = int(crop_info["sell_price"] * (1.5 if is_gold else 1.0))
+            st.session_state.gold += value
+            add_xp(crop_info["xp"])
+            star = " ⭐(Ouro!)" if is_gold else ""
+            add_log(
+                f"Colheu {crop_info['emoji']} {crop_info['name']}{star} e vendeu por +{value}g!"
+            )
+            tile.crop = None
+            tile.growth_days = 0
+        else:
+            faltam = crop_info["days"] - tile.growth_days
+            add_log(
+                f"{crop_info['emoji']} {crop_info['name']} ainda está crescendo (faltam {faltam} dias regados)."
+            )
+
 
 def next_day():
-    # 1. Crescimento das plantas que foram regadas
-    grown_ready = 0
-    for r in range(GRID_SIZE):
-        for c in range(GRID_SIZE):
-            plot = g["farm"][r][c]
-            if plot["crop"] and plot["watered"]:
-                plot["days_grown"] += 1
-                if plot["days_grown"] == CROPS[plot["crop"]]["growth_days"]:
-                    grown_ready += 1
-            plot["watered"] = False
-
-    # 2. Avançar calendário (28 dias por estação, estilo Stardew)
-    g["day"] += 1
+    st.session_state.day += 1
     season_changed = False
-    if g["day"] > 28:
-        g["day"] = 1
-        g["season_idx"] = (g["season_idx"] + 1) % 4
+
+    # Avança estação
+    if st.session_state.day > DAYS_PER_SEASON:
+        st.session_state.day = 1
+        st.session_state.season_idx = (st.session_state.season_idx + 1) % 4
+        if st.session_state.season_idx == 0:
+            st.session_state.year += 1
         season_changed = True
-        if g["season_idx"] == 0:
-            g["year"] += 1
+        add_log(f"🍂 Nova estação: {current_season()} (Ano {st.session_state.year})!")
 
-    new_season = get_current_season()
+    # Sorteia clima (25% de chance de chuva fora do inverno)
+    if current_season() == "Inverno":
+        st.session_state.weather = "Neve"
+    else:
+        st.session_state.weather = "Chuva" if random.random() < 0.25 else "Sol"
 
-    # 3. Se mudou de estação, murchar plantas fora de época
+    # Crescimento das plantas
     withered = 0
-    if season_changed:
-        for r in range(GRID_SIZE):
-            for c in range(GRID_SIZE):
-                plot = g["farm"][r][c]
-                if plot["crop"] and new_season not in CROPS[plot["crop"]]["seasons"]:
-                    plot["crop"] = None
-                    plot["days_grown"] = 0
+    for row in st.session_state.grid:
+        for tile in row:
+            if tile.crop is not None:
+                crop_info = CROPS[tile.crop]
+                if season_changed and current_season() not in crop_info["seasons"]:
+                    tile.crop = None
+                    tile.growth_days = 0
                     withered += 1
+                elif tile.watered:
+                    tile.growth_days += 1
+            # Chuva rega tudo automaticamente para o novo dia
+            tile.watered = st.session_state.weather == "Chuva" and tile.tilled
 
-    # 4. Restaurar energia e definir clima
-    g["energy"] = g["max_energy"]
-    rain_chance = 0.28 if new_season != "Inverno" else 0.35
-    g["weather"] = "Chuva" if random.random() < rain_chance else "Ensolarado"
+    if withered > 0:
+        add_log(f"🥀 {withered} planta(s) murcharam com a mudança de estação.")
+    if st.session_state.weather == "Chuva":
+        add_log("🌧️ Dia de chuva! Toda a terra arada foi regada automaticamente.")
 
-    # 5. Se choveu, rega tudo automaticamente
-    if g["weather"] == "Chuva":
-        for r in range(GRID_SIZE):
-            for c in range(GRID_SIZE):
-                if g["farm"][r][c]["tilled"]:
-                    g["farm"][r][c]["watered"] = True
-        add_log("🌧️ Está chovendo! Todas as áreas aradas foram regadas automaticamente.")
-    else:
-        add_log("☀️ Um novo dia ensolarado começou!")
+    st.session_state.energy = st.session_state.max_energy
 
-    if grown_ready > 0:
-        add_log(f"✨ {grown_ready} plantação(ões) ficaram prontas para colheita!")
-    if season_changed:
-        add_log(f"📅 Nova estação: {SEASON_ICONS[new_season]} {new_season}!")
-        if withered > 0:
-            add_log(f"🥀 {withered} planta(s) murcharam por estarem fora de estação.")
 
-def render_plot_label(plot: dict) -> str:
-    if plot["crop"] is None:
-        if not plot["tilled"]:
-            return "🟩\nGrama"
-        return "🟫💧\nRegado" if plot["watered"] else "🟫\nArado"
-    else:
-        crop = CROPS[plot["crop"]]
-        progress = plot["days_grown"]
-        total = crop["growth_days"]
-        water_icon = "💧" if plot["watered"] else ""
-        if progress >= total:
-            return f"{crop['icon']}✨\nPRONTO!"
-        elif progress == 0:
-            return f"🌱{water_icon}\n{progress}/{total}d"
-        else:
-            return f"🌿{water_icon}\n{progress}/{total}d"
+def get_tile_label(tile: Tile) -> str:
+    if tile.crop is not None:
+        info = CROPS[tile.crop]
+        if tile.growth_days >= info["days"]:
+            return f"{info['emoji']}✨\nPRONTO!"
+        water_icon = "💧" if tile.watered else "☀️"
+        return f"🌱 {info['name'][:6]}\n{tile.growth_days}/{info['days']}d {water_icon}"
+    if tile.tilled:
+        return "🟦\nMolhada" if tile.watered else "🟫\nArada"
+    return "🟩\nGrama"
 
-# ==========================================
-# CABEÇALHO E STATUS (HUD)
-# ==========================================
-season_name = get_current_season()
-weather_icon = "🌧️" if g["weather"] == "Chuva" else "☀️"
 
-st.title("🌾 PyDew Valley")
-st.caption("Simulador agrícola minimalista em um único arquivo Python + Streamlit.")
+# --- SIDEBAR: FERRAMENTAS E AÇÕES ---
+with st.sidebar:
+    st.title("🧰 Ferramentas")
+    tool_options = list(TOOLS.keys())
+    st.session_state.selected_tool = st.radio(
+        "Selecione sua ação:",
+        options=tool_options,
+        format_func=lambda k: TOOLS[k],
+        index=tool_options.index(st.session_state.selected_tool),
+    )
 
-col_m1, col_m2, col_m3, col_m4, col_m5 = st.columns(5)
-col_m1.metric("Data", f"{SEASON_ICONS[season_name]} {season_name} • Dia {g['day']}", f"Ano {g['year']}")
-col_m2.metric("Clima", f"{weather_icon} {g['weather']}")
-col_m3.metric("Ouro", f"🪙 {g['gold']}g")
-col_m4.metric("Energia", f"⚡ {g['energy']}/{g['max_energy']}")
-with col_m5:
-    st.write("")
-    if st.button("🛏️ Dormir (Próximo Dia)", use_container_width=True, type="primary"):
+    st.divider()
+    st.subheader("🎒 Suas Sementes")
+    for k, qty in st.session_state.seeds.items():
+        if qty > 0:
+            st.write(f"{CROPS[k]['emoji']} {CROPS[k]['name']}: **{qty}**")
+
+    st.divider()
+    if st.button("🌙 Dormir (Próximo Dia)", type="primary"):
         next_day()
         st.rerun()
 
-# ==========================================
-# BARRA LATERAL (FERRAMENTAS, LOJA E SAVE)
-# ==========================================
-with st.sidebar:
-    st.header("🧰 Ferramentas")
-    tool_keys = list(TOOLS.keys())
-    selected_tool = st.radio(
-        "Escolha sua ação:",
-        tool_keys,
-        format_func=lambda k: TOOLS[k],
-        index=tool_keys.index(g["selected_tool"])
-    )
-    g["selected_tool"] = selected_tool
-
-    if selected_tool == "semente":
-        st.markdown("**Semente selecionada:**")
-        seed_options = list(CROPS.keys())
-        g["selected_seed"] = st.selectbox(
-            "Escolha a semente:",
-            seed_options,
-            index=seed_options.index(g["selected_seed"]),
-            format_func=lambda k: f"{CROPS[k]['icon']} {CROPS[k]['name']} (Qtd: {g['seeds'].get(k, 0)})"
-        )
-
-    st.divider()
-    st.header("💾 Save / Load (JSON)")
-    save_json = json.dumps(g, ensure_ascii=False, indent=2)
-    st.download_button(
-        label="⬇️ Baixar Progresso",
-        data=save_json,
-        file_name="pydew_save.json",
-        mime="application/json",
-        use_container_width=True
-    )
-
-    uploaded = st.file_uploader("⬆️ Carregar Save", type=["json"])
-    if uploaded is not None:
-        try:
-            loaded_data = json.load(uploaded)
-            if "farm" in loaded_data and "gold" in loaded_data:
-                st.session_state.game = loaded_data
-                st.success("Save carregado!")
-                st.rerun()
-        except Exception as e:
-            st.error(f"Erro ao carregar save: {e}")
-
-    if st.button("🔄 Novo Jogo (Resetar)", use_container_width=True):
+    if st.button("🔄 Reiniciar Fazenda"):
         init_game()
         st.rerun()
 
-# ==========================================
-# CORPO PRINCIPAL (FAZENDA / LOJA / INVENTÁRIO)
-# ==========================================
-tab_farm, tab_shop, tab_inv = st.tabs(["🏡 Fazenda", "🏪 Loja do Pierre", "🎒 Inventário & Vendas"])
+
+# --- CABEÇALHO / HUD ---
+st.title("🌾 PyDew Valley")
+weather_emoji = {"Sol": "☀️", "Chuva": "🌧️", "Neve": "❄️"}[st.session_state.weather]
+
+h1, h2, h3, h4, h5 = st.columns(5)
+with h1:
+    st.markdown(
+        f"<div class='hud-card'><b>📅 Calendário</b><br>Dia {st.session_state.day} — {current_season()}<br><small>Ano {st.session_state.year}</small></div>",
+        unsafe_allow_html=True,
+    )
+with h2:
+    st.markdown(
+        f"<div class='hud-card'><b>{weather_emoji} Clima</b><br>{st.session_state.weather}<br><small>&nbsp;</small></div>",
+        unsafe_allow_html=True,
+    )
+with h3:
+    st.markdown(
+        f"<div class='hud-card'><b>💰 Ouro</b><br>{st.session_state.gold} g<br><small>&nbsp;</small></div>",
+        unsafe_allow_html=True,
+    )
+with h4:
+    st.markdown(
+        f"<div class='hud-card'><b>⚡ Energia</b><br>{st.session_state.energy} / {st.session_state.max_energy}<br><small>&nbsp;</small></div>",
+        unsafe_allow_html=True,
+    )
+with h5:
+    xp_needed = st.session_state.farming_level * 60
+    st.markdown(
+        f"<div class='hud-card'><b>🧑‍🌾 Agricultura</b><br>Nível {st.session_state.farming_level}<br><small>{st.session_state.farming_xp}/{xp_needed} XP</small></div>",
+        unsafe_allow_html=True,
+    )
+
+# --- ABAS PRINCIPAIS ---
+tab_farm, tab_shop, tab_logs = st.tabs(["🏡 Fazenda", "🏪 Loja de Sementes", "📜 Diário"])
 
 with tab_farm:
-    st.subheader(f"Seu Campo ({GRID_SIZE}x{GRID_SIZE})")
-    st.info(f"Ferramenta ativa: **{TOOLS[g['selected_tool']]}** — Clique em qualquer lote abaixo para interagir.")
-
+    st.caption(
+        f"Ferramenta ativa: **{TOOLS[st.session_state.selected_tool]}** — clique em qualquer lote abaixo para interagir."
+    )
     for r in range(GRID_SIZE):
         cols = st.columns(GRID_SIZE)
         for c in range(GRID_SIZE):
-            plot = g["farm"][r][c]
-            label = render_plot_label(plot)
-            if cols[c].button(label, key=f"plot_{r}_{c}", use_container_width=True):
-                interact_with_plot(r, c)
-                st.rerun()
-
-    st.markdown("### 📜 Diário da Fazenda")
-    log_html = "<div class='log-box'>" + "<br>".join(g["logs"]) + "</div>"
-    st.markdown(log_html, unsafe_allow_html=True)
+            tile = st.session_state.grid[r][c]
+            with cols[c]:
+                if st.button(get_tile_label(tile), key=f"tile_{r}_{c}"):
+                    interact_tile(r, c)
+                    st.rerun()
 
 with tab_shop:
-    st.subheader("🏪 Loja de Sementes")
-    st.write(f"Estação atual: **{SEASON_ICONS[season_name]} {season_name}** — Compre sementes compatíveis com a época.")
-
-    for crop_key, data in CROPS.items():
-        in_season = season_name in data["seasons"]
-        c1, c2, c3 = st.columns([3, 2, 2])
+    st.subheader(f"Loja Sazonal — Estação atual: {current_season()}")
+    for key, info in CROPS.items():
+        in_season = current_season() in info["seasons"]
+        c1, c2, c3 = st.columns([3, 2, 1])
         with c1:
-            status_tag = "✅ Na estação" if in_season else "⚠️ Fora de estação"
+            season_badge = "✅ Na estação" if in_season else f"⏳ Estação: {', '.join(info['seasons'])}"
             st.markdown(
-                f"**{data['icon']} {data['name']}** ({status_tag})  \n"
-                f"Cresce em **{data['growth_days']} dias** | Venda: **{data['sell_price']}g**"
+                f"**{info['emoji']} Semente de {info['name']}**  \n"
+                f"Cresce em `{info['days']}` dias | Vende por `{info['sell_price']}g` | {season_badge}"
             )
         with c2:
-            st.write(f"Preço: **{data['seed_cost']}g**")
-            st.caption(f"Você tem: {g['seeds'].get(crop_key, 0)}")
+            st.write(f"Preço: **{info['seed_cost']}g**")
         with c3:
-            if st.button(f"Comprar 1 ({data['seed_cost']}g)", key=f"buy_{crop_key}", disabled=(g["gold"] < data["seed_cost"]), use_container_width=True):
-                g["gold"] -= data["seed_cost"]
-                g["seeds"][crop_key] = g["seeds"].get(crop_key, 0) + 1
-                add_log(f"Comprou 1x semente de {data['icon']} {data['name']} por {data['seed_cost']}g.")
-                st.rerun()
+            if st.button("Comprar 1", key=f"buy_{key}"):
+                if st.session_state.gold >= info["seed_cost"]:
+                    st.session_state.gold -= info["seed_cost"]
+                    st.session_state.seeds[key] += 1
+                    add_log(f"Comprou 1 semente de {info['name']} (-{info['seed_cost']}g).")
+                    st.rerun()
+                else:
+                    st.warning("Ouro insuficiente!")
         st.divider()
 
-with tab_inv:
-    st.subheader("🧺 Sua Colheita")
-    inv_items = {k: v for k, v in g["inventory"].items() if v > 0}
-
-    if not inv_items:
-        st.write("Seu inventário de colheitas está vazio. Plante, regue e colha para vender aqui!")
-    else:
-        total_value = 0
-        for crop_key, qty in inv_items.items():
-            data = CROPS[crop_key]
-            subtotal = qty * data["sell_price"]
-            total_value += subtotal
-            c1, c2, c3 = st.columns([3, 2, 2])
-            c1.markdown(f"### {data['icon']} {data['name']}")
-            c2.write(f"Quantidade: **{qty}**  \nValor unitário: **{data['sell_price']}g**")
-            if c3.button(f"Vender tudo (+{subtotal}g)", key=f"sell_{crop_key}", use_container_width=True):
-                g["gold"] += subtotal
-                g["inventory"][crop_key] = 0
-                add_log(f"Vendeu {qty}x {data['icon']} {data['name']} por {subtotal}g!")
-                st.rerun()
-        st.divider()
-        if st.button(f"💰 Vender TODA a colheita (+{total_value}g)", type="primary"):
-            g["gold"] += total_value
-            g["inventory"] = {}
-            add_log(f"Vendeu toda a colheita por {total_value}g!")
-            st.rerun()
+with tab_logs:
+    st.subheader("Últimos acontecimentos")
+    for entry in st.session_state.logs:
+        st.write(entry)
